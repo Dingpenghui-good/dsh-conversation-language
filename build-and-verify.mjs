@@ -1,56 +1,43 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync, rmSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, resolve } from 'node:path'
 
 const here = dirname(fileURLToPath(import.meta.url))
+// Use the same Node/Electron-as-node runtime that runs this script (DSH 0.4
+// requires Node >= 24.22.3; the Electron runtime is 24.22.3).
 const node = process.execPath
 const tsdown = resolve(here, 'node_modules/tsdown/dist/run.mjs')
+
+function runStep(label, args, extraEnv = {}) {
+  console.log(`\n--- ${label} ---`)
+  const result = spawnSync(node, args, {
+    cwd: here,
+    stdio: 'inherit',
+    env: { ...process.env, ...extraEnv },
+  })
+  console.log(`${label} exit: ${result.status}`)
+  if (result.status !== 0) {
+    console.error(`FAIL: ${label} failed`)
+    process.exit(1)
+  }
+}
 
 // 1. Clean build artifacts
 for (const dir of ['lib', 'tests']) {
   const p = resolve(here, dir)
-  if (existsSync(p)) {
-    const r = spawnSync(node, ['-e', `
-      const { rmSync } = require('node:fs');
-      rmSync(${JSON.stringify(p)}, { recursive: true, force: true });
-    `], { stdio: 'inherit' })
-    if (r.status !== 0) process.exit(1)
-  }
+  if (existsSync(p)) rmSync(p, { recursive: true, force: true })
 }
 
-// 2. Run tsdown build (both host + client configs in tsdown.config.ts).
-// The tsdown CLI's "build" subcommand is the default action; passing "build"
-// as a positional argument makes tsdown treat it as an entry file, so omit it.
-console.log('--- tsdown build ---')
-const tsdownResult = spawnSync(node, [tsdown], {
-  cwd: here,
-  stdio: 'inherit',
-  env: { ...process.env, NODE_ENV: 'production' },
-})
-console.log(`tsdown exit: ${tsdownResult.status}`)
-if (tsdownResult.status !== 0) {
-  console.error('FAIL: tsdown build failed')
-  process.exit(1)
-}
+// 2. Build Host (ESM + d.ts) and Client (browser CJS registration) bundles.
+runStep('tsdown build', [tsdown], { NODE_ENV: 'production' })
 
-// 3. tsc type check
-console.log('--- tsc --noEmit ---')
-const tscResult = spawnSync(
-  node,
-  [resolve(here, 'node_modules/typescript/bin/tsc'), '--noEmit'],
-  { cwd: here, stdio: 'inherit' }
-)
-console.log(`tsc exit: ${tscResult.status}`)
-if (tscResult.status !== 0) {
-  console.error('FAIL: tsc type check failed')
-  process.exit(1)
-}
+// 3. Typecheck against the installed DSH 0.4.0-rc.1 package types.
+runStep('tsc --noEmit', [resolve(here, 'node_modules/typescript/bin/tsc'), '--noEmit'])
 
-// 4. Verify lib/ artifacts exist
-console.log('--- verifying lib/ artifacts ---')
-const libFiles = ['index.js', 'index.d.ts', 'client.js']
-for (const f of libFiles) {
+// 4. Verify lib/ artifacts exist.
+console.log('\n--- verifying lib/ artifacts ---')
+for (const f of ['index.js', 'index.d.ts', 'client.js']) {
   const p = resolve(here, 'lib', f)
   if (!existsSync(p)) {
     console.error(`FAIL: missing lib/${f}`)
@@ -60,32 +47,24 @@ for (const f of libFiles) {
   console.log(`  ✓ lib/${f}`)
 }
 
-// 5. Run client-verify-0.1.7.mjs regression
-console.log('--- client-verify-0.1.7.mjs ---')
-const reg = spawnSync(node, [resolve(here, 'client-verify-0.1.7.mjs')], {
-  cwd: here, stdio: 'inherit'
-})
-if (reg.status !== 0) {
-  console.error('FAIL: 0.1.7 regression failed')
-  process.exit(1)
-}
-console.log('  ✓ 0.1.7 regression')
+// 5. Compatibility declaration + dependency alignment.
+runStep('engines-check.mjs', [resolve(here, 'engines-check.mjs')])
 
-// 6. Run contract-test.mjs
-console.log('--- contract-test.mjs ---')
-const contract = spawnSync(node, [resolve(here, 'contract-test.mjs')], {
-  cwd: here, stdio: 'inherit'
-})
-if (contract.status !== 0) {
-  console.error('FAIL: contract test failed')
-  process.exit(1)
-}
-console.log('  ✓ contract test')
+// 6. Host runtime: real 0.4.0-rc.1 SystemPrompt + ToolsService + NativeToolRegistry.
+runStep('runtime-verify.mjs', [resolve(here, 'runtime-verify.mjs')])
+
+// 7. Client artifact structure (0.4 __ModuleLoader__ registration + meta styles).
+runStep('client-verify.mjs', [resolve(here, 'client-verify.mjs')])
+
+// 8. Client contract: 0.4 slots / configForms / SettingsFormModel surface.
+runStep('contract-test.mjs', [resolve(here, 'contract-test.mjs')])
 
 console.log('\n=== ALL BUILD + VERIFY STEPS PASSED ===')
 console.log('lib/index.js (ESM host bundle) ✓')
 console.log('lib/index.d.ts (types) ✓')
-console.log('lib/client.js (CJS client bundle) ✓')
+console.log('lib/client.js (0.4 browser registration + meta stylesheets) ✓')
 console.log('tsc --noEmit ✓')
-console.log('client-verify-0.1.7.mjs ✓')
+console.log('engines-check.mjs ✓')
+console.log('runtime-verify.mjs ✓')
+console.log('client-verify.mjs ✓')
 console.log('contract-test.mjs ✓')

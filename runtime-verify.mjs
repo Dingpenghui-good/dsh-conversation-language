@@ -1,18 +1,18 @@
 /**
- * Runtime verification against the REAL @deepseek-ai/* 0.2.2 services installed
- * in this plugin's node_modules.
+ * Runtime verification against the REAL @deepseek-ai/* 0.4.0-rc.1 services
+ * installed in this plugin's node_modules.
  *
- * DSH 0.2.1-rc.2 moved tool declarations out of `system-prompt/assemble`: the
- * waterfall receives a `PromptPresentation` (sections, contexts, variables) and
- * tool schemas are provider-owned. This script mounts the built host bundle and
- * asserts the plugin (a) contributes a language-instruction section without
- * touching tools, (b) switches language live through the settings value, and
- * (c) registers a working query tool.
+ * DSH 0.3.0-rc.4 removed the tool-presentation selector; `ctx.tools` now routes
+ * registrations to an explicitly selected root registry. This script mounts the
+ * real native root registry beside the built host bundle and asserts the plugin
+ * (a) contributes a language-instruction section without touching tools,
+ * (b) switches language live through the settings value, and (c) registers a
+ * query tool that executes through `ctx.tools.execute()`.
  */
 import { Context, Service } from '@deepseek-ai/cordis'
 import { SystemPrompt, PERSONA_PREFIX_SECTION } from '@deepseek-ai/dsh-system-prompt'
-import { ToolsService, projectToolSchema } from '@deepseek-ai/dsh-tools'
-import { executeToolBatch, ToolExecutionPipeline } from '@deepseek-ai/dsh-tools/pipeline'
+import { ToolsService } from '@deepseek-ai/dsh-tools'
+import { NativeToolRegistry } from '@deepseek-ai/dsh-tools/pipeline'
 import * as plugin from './lib/index.js'
 import { CONVERSATION_LANGUAGE_NAMESPACE, LANGUAGE_SECTION } from './lib/index.js'
 
@@ -20,15 +20,6 @@ const failures = []
 function check(label, ok, extra) {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}${extra ? `  (${extra})` : ''}`)
   if (!ok) failures.push(label)
-}
-
-/** The shipped native executor, rebuilt on this standalone context. */
-function makeNativeExecutor(ctx) {
-  const pipeline = new ToolExecutionPipeline(ctx)
-  return {
-    describe: tools => ({ schemas: tools.map(definition => projectToolSchema(definition, false)) }),
-    execute: input => executeToolBatch(input, pipeline, () => 10),
-  }
 }
 
 /** A stand-in settings service so the plugin can read a live language value. */
@@ -42,10 +33,25 @@ class FakeSettings extends Service {
   }
 }
 
+/**
+ * DSH 0.4 SystemPrompt injects `sessionProjections` and registers a section
+ * admission projection during init. Assemblies without a Session never read
+ * it, so a minimal service is enough for this standalone verification.
+ */
+class FakeSessionProjections extends Service {
+  constructor(ctx) {
+    super(ctx, 'sessionProjections')
+  }
+  async register() {
+    return { stateOf: () => undefined }
+  }
+}
+
 const ctx = new Context()
+await ctx.plugin(FakeSessionProjections)
 await ctx.plugin(SystemPrompt, { personaPrefix: 'DEPLOYMENT PERSONA BASELINE' })
 await ctx.plugin(ToolsService, {})
-ctx.tools.setExecutor(makeNativeExecutor(ctx))
+ctx.tools.setRoot(new NativeToolRegistry())
 
 // Mount the plugin exactly as the Loader does: name/inject/apply module face.
 try {
@@ -82,9 +88,10 @@ if (langTool !== undefined) {
 // 3. Live switch: a settings service that serves `en` flips the next assembly.
 const servedLanguage = { value: 'en' }
 const switchCtx = new Context()
+await switchCtx.plugin(FakeSessionProjections)
 await switchCtx.plugin(SystemPrompt, {})
 await switchCtx.plugin(ToolsService, {})
-switchCtx.tools.setExecutor(makeNativeExecutor(switchCtx))
+switchCtx.tools.setRoot(new NativeToolRegistry())
 await switchCtx.plugin(FakeSettings, servedLanguage)
 await switchCtx.plugin({ name: plugin.name, inject: plugin.inject, apply: plugin.apply })
 let switched = await switchCtx.get('systemPrompt').assemble()

@@ -6,7 +6,7 @@
  * every assembly, so a switch applies to the next model step without a
  * restart) and the current value is exposed through a small Tool.
  *
- * Architecture (DSH 0.2.2+):
+ * Architecture (DSH 0.4.0-rc.1+):
  * - Host half declares a `Config` schema with a volatile `conversationLanguage`
  *   field; the settings framework projects it to the browser and persists it
  *   through the active profile's Cordis patch.

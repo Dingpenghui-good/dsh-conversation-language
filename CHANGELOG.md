@@ -5,6 +5,52 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.0.0] - 2026-12-27
+
+### Changed
+- **适配 DSH 0.4.0-rc.1（破坏性）**：`engines.dsh` 从 `>=0.2.2-rc.1 <0.3.0-0` 收窄为
+  `^0.4.0-rc.1`。0.3.x 及更早版本不再兼容，继续使用 DSH 0.2.2 的用户应停留在 `4.0.0`。
+- **Client 样式迁移到模块注册元信息**（升级指南 *Client 模块元信息*）：编译后的
+  `PluginDetailPage.module.css` 不再由 `factory()` 执行时插入 `<style data-plugin-css>`，
+  改为在 `window.__ModuleLoader__.load({ id, factory, meta })` 的
+  `meta().stylesheets` 中提供，由 0.4 renderer 安装与回收。
+- **Client 跨包导入迁到 `/client`**（升级指南 *三个 Client 包改为 `immediately` 动态插件*）：
+  `ui-primitives/client`、`ui-slots/client`（含 `slot-contract.d.ts` 的模块扩展目标），
+  并移除 `data-plugin-css` 旧样式注入。`dsh.client.inject` 仅保留真实动态包行，不包含
+  静态模块 `dsh-client-store`。
+- **React 19 客户端运行时**（升级指南 *Client plugins run on React 19*）：`react` →
+  `^19.3.1`（optional peer + dev），`@types/react` → `~19.3.4`；bundle 保持 React external。
+- **依赖对齐**：`@deepseek-ai/cordis` `^4.1.0` → `~4.3.0`；`@deepseek-ai/schemastery`
+  `^3.19.0` → `~3.21.0`；10 个 `@deepseek-ai/dsh-*` 包 devDependencies 钉到
+  `0.4.0-rc.1`、peer 为 `^0.4.0-rc.1`；lockfile 由真实 npm registry 重新解析。
+- **表单动作适配**：UI primitives 的 `SettingsFormActions.clear` 在 0.4 更名为
+  `resetField`；控制器透传 0.4 `SettingsFormModel.actions()`，保存仍走
+  `ConfigForm.mutate(ops, expectedRevision)`。
+
+### Fixed
+- 修复在 DSH 0.4 下 Client bundle 仍按旧 0.2 契约在 factory 内注入样式、使用裸包名
+  （`@deepseek-ai/dsh-client-ui-primitives`）导致样式与模块解析不符合 0.4 契约的问题。
+- `runtime-verify.mjs` 适配 0.4 宿主表面：`ToolsService` 不再有 `setExecutor`，
+  改用真实 `NativeToolRegistry` + `ctx.tools.setRoot()`；为 `SystemPrompt` 新增的
+  `sessionProjections` 注入提供最小服务。工具仍通过真实 `ctx.tools.execute()` 执行。
+- 重写 `contract-test.mjs` 与 `client-verify.mjs` 为 0.4 的 `__ModuleLoader__` 注册、
+  `meta` 样式、`whileServed(namespaces, served => …)` 与 `SettingsFormModel` 契约；
+  删除已不适用且会被新 `engines.dsh` 拒绝的 `client-verify-0.1.7.mjs`。
+- `build-and-verify.mjs` 纳入 `tsc --noEmit`、engines-check、runtime-verify、
+  client-verify、contract-test 全链路；`engines-check.mjs` 校验 `^0.4.0-rc.1` 与依赖对齐。
+
+### Verification
+- 在 DSH `0.4.0-rc.1` + Electron Node `24.22.3` 下：`tsc --noEmit` 通过；`runtime-verify.mjs`
+  10/10 PASS；`client-verify.mjs` 9/9 PASS；`contract-test.mjs` 11/11 PASS；
+  `engines-check.mjs` 通过。
+- 使用隔离的临时 `DSH_HOME`（`--profile lang-test --from-default-profile web`）真实启动
+  Web 主机，boot graph 含本插件条目与同步配置；插件 detail page 在无头 Edge 中正常渲染
+  语言表单，切换 English 保存后临时 profile 的 `cordis.patch.yml` 写入
+  `conversationLanguage: en`，再切回中文保存成功；无 console error / exception。
+  未改动用户的 `desktop` profile。详细验证记录见 `RELEASE_NOTES_v5.0.0.md`。
+
+---
+
 ## [4.0.0] - 2026-11-14
 
 ### Fixed

@@ -10,7 +10,7 @@ import {
   type SettingsFormActions,
   type SettingsFormScope,
   type SettingsFormShell,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { ConversationLanguage } from '../shared.ts'
 

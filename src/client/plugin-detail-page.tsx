@@ -3,9 +3,9 @@
  * 参照 ui-settings-shell 的 ShellCard 模式：一行摘要（`view: 'summary'`）
  * 或语言选择表单（`view: 'page'`），表单带保存控件。
  */
-import type { PropsLocale, PropsRuntime, InjectFace, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
-import { SegmentedControl, SettingsForm } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { SegmentedControlOption } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { PropsLocale, PropsRuntime, InjectFace, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { SegmentedControl, SettingsForm } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { SegmentedControlOption } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ConversationLanguagePageFace } from './plugin-detail-controller.ts'
 import type { ConversationLanguage } from '../shared.ts'
 import css from './PluginDetailPage.module.css'

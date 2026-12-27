@@ -1,10 +1,12 @@
 import { readFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
-import { basename, dirname, resolve as resolvePath, sep } from 'node:path'
+import { dirname, relative, resolve as resolvePath, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'tsdown'
 import { transform } from 'lightningcss'
 
 const PLUGIN_ID = '@dingpenghui/dsh-conversation-language'
+const here = dirname(fileURLToPath(import.meta.url))
 
 const CSS_VIRTUAL_PREFIX = '\0dsh-css:'
 const CSS_VIRTUAL_SUFFIX = '.mjs'
@@ -15,14 +17,28 @@ const CLIENT_EXTERNALS = [
   'react-dom',
   'react-dom/client',
   '@deepseek-ai/cordis',
+  '@deepseek-ai/dsh-client-ui-slots/client',
   '@deepseek-ai/dsh-client-ui-slots',
+  '@deepseek-ai/dsh-client-locale/client',
   '@deepseek-ai/dsh-client-locale',
+  '@deepseek-ai/dsh-client-ui-primitives/client',
   '@deepseek-ai/dsh-client-ui-primitives',
+  '@deepseek-ai/dsh-client-ui-renderer/client',
   '@deepseek-ai/dsh-client-ui-renderer',
+  '@deepseek-ai/dsh-client-ui-settings/client',
   '@deepseek-ai/dsh-client-ui-settings',
   '@deepseek-ai/dsh-client-store',
+  '@deepseek-ai/dsh-client-ui-plugin-manager/client',
   '@deepseek-ai/dsh-client-ui-plugin-manager',
 ] as const
+
+/**
+ * DSH 0.4 client bundles carry compiled CSS in the registration's `meta`
+ * factory instead of installing `<style>` tags while `factory()` runs. The
+ * stylesheet load hook records each compiled stylesheet by its package-relative
+ * path; the client footer serializes that map into `meta`.
+ */
+const compiledStylesheets = new Map<string, string>()
 
 const INLINE_SAFE = /^@deepseek-ai\/dsh-(host-apiproxy|session|llm|tools|brand)(\/|$)/
 const VENDORED_LIBRARY = /^@deepseek-ai\/(cosmokit|schemastery)(\/|$)/
@@ -99,18 +115,9 @@ export default defineConfig([
           })
           const classMap: Record<string, string> = {}
           for (const [local, exp] of Object.entries(cssExports ?? {})) classMap[local] = exp.name
-          return [
-            `const css = ${JSON.stringify(code.toString())};`,
-            `const tagId = ${JSON.stringify(`${PLUGIN_ID}/${basename(fileId)}`)};`,
-            'if (typeof document !== \'undefined\' && document.querySelector(\'style[data-plugin-css=\' + JSON.stringify(tagId) + \']\') === null) {',
-            '  const tag = document.createElement(\'style\');',
-            `  tag.dataset.plugin = ${JSON.stringify(PLUGIN_ID)};`,
-            '  tag.dataset.pluginCss = tagId;',
-            '  tag.textContent = css;',
-            '  document.head.appendChild(tag);',
-            '}',
-            `export default ${JSON.stringify(classMap)};`,
-          ].join('\n')
+          const packagePath = relative(here, fileId).split(sep).join('/')
+          compiledStylesheets.set(packagePath, code.toString())
+          return `export default ${JSON.stringify(classMap)};`
         },
       },
       {
@@ -124,11 +131,23 @@ export default defineConfig([
           return 'export default {};'
         },
       },
+      {
+        name: 'dsh-client-meta-stylesheets',
+        generateBundle(_options, bundle) {
+          const stylesheets = [...compiledStylesheets.entries()]
+            .map(([path, css]) => `${JSON.stringify(path)}:{text:()=>${JSON.stringify(css)}}`)
+            .join(',')
+          for (const chunk of Object.values(bundle)) {
+            if (chunk.type !== 'chunk' || !chunk.code.includes('__DSH_STYLESHEETS__')) continue
+            chunk.code = chunk.code.replace('__DSH_STYLESHEETS__', `{${stylesheets}}`)
+          }
+        },
+      },
     ],
     outputOptions: {
       entryFileNames: 'client.js',
       banner: `window.__ModuleLoader__.load({ id: ${JSON.stringify(PLUGIN_ID)}, factory: (require) => {`,
-      footer: 'return module.exports; } });',
+      footer: 'return module.exports; }, meta: () => ({ stylesheets: __DSH_STYLESHEETS__ }) });',
       intro: 'var module = { exports: {} }; var exports = module.exports;',
     },
   },

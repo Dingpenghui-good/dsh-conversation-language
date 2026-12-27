@@ -13,7 +13,7 @@
  */
 export {}
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     'settings.conversation-language':
       | 'title'

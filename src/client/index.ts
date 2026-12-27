@@ -4,7 +4,7 @@
  * name in the Plugins list) through the Plugins page's `plugins.bundle.config`
  * and `plugins.row.config` slots.
  *
- * Architecture (DSH 0.2.0-rc.1): the detail page binds to the
+ * Architecture (DSH 0.4.0-rc.1): the detail page binds to the
  * Host's settings form through `ctx.configForms.get(CONVERSATION_LANGUAGE_NAMESPACE)`
  * — the settings framework mirrors the Host descriptor into the browser and
  * queues writes against the active profile's Cordis patch. Detail-page

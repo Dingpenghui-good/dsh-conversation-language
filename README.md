@@ -8,7 +8,7 @@ DSH 插件：对话语言切换器
 
 ### 特性
 
-- 🖱️ 点击插件名即可打开**详情页**（含语言选择表单与保存/恢复默认按钮）
+- 🖱️ 点击插件名即可打开**详情页**（含语言选择表单与保存按钮）
 - 🔄 语言指令按每次装配求值，**切换后下一轮模型步骤即时生效**，无需重启
 - 💾 设置通过 profile 的 Cordis patch 持久化（当前 profile 的 `cordis.patch.yml`）
 - 🎨 匹配 DSH 原生界面样式
@@ -17,7 +17,8 @@ DSH 插件：对话语言切换器
 
 > ⚠️ **安装完成后必须重启 DeepSeek Harness**，插件才能生效。
 >
-> 本版本起仅支持 DSH `>= 0.2.2-rc.1`。运行 0.2.0 / 0.2.1 的用户请留在 `3.2.5`。
+> 本版本（5.0.0）仅支持 DSH `^0.4.0-rc.1`。仍在使用 DSH 0.2.x / 0.3.x 的用户请继续使用
+> `4.0.0`（0.2.2 线）或更早的对应版本。
 
 ### 方式一：使用 dsh 命令（推荐）
 
@@ -30,7 +31,7 @@ dsh plugin --profile web add .
 ### 方式二：从 npm 安装
 
 ```bash
-dsh plugin --profile web add @dingpenghui/dsh-conversation-language@4.0.0
+dsh plugin --profile web add @dingpenghui/dsh-conversation-language@5.0.0
 ```
 
 ### 方式三：手动安装
@@ -104,7 +105,7 @@ pnpm install
 | Prompt Section | `conversation-language:instruction`，order = `DEPLOYMENT_PERSONA_PREFIX` + 1 |
 | Tool 注册 | `get_conversation_language` — 查询当前语言设置 |
 
-### 架构（DSH 0.2.2+，v4.0.0）
+### 架构（DSH 0.4.0-rc.1，v5.0.0）
 
 - **宿主侧**（`src/index.ts`）：声明 `Config` schema（`z.union([z.const('zh'), z.const('en')]).volatile().default('zh')`），
   settings 框架按 entry id 自动注册命名空间。语言指令通过
@@ -114,8 +115,15 @@ pnpm install
 - **客户端侧**（`src/client/`）：
   - **详情页**（唯一入口）：`configForms.whileServed([NS], …)` 守卫注册
     `plugins.bundle.config`（key = 包名）与 `plugins.row.config`（key = `<包名>#<row-id>`）
-    两个 slot，渲染 `PluginDetailPage`（摘要行 / 语言表单 + 保存 / 恢复默认）。
+    两个 slot，渲染 `PluginDetailPage`（摘要行 / 语言表单 + 保存）。
     表单走 `SettingsFormModel`（staged form）+ `SettingsForm`。
+   - **Client bundle（0.4 契约）**：注册形态为
+     `window.__ModuleLoader__.load({ id, factory, meta })`；编译后的 CSS 放在
+     `meta().stylesheets`，由 0.4 renderer 安装/回收，factory 不再自行插入 `<style>`。
+     跨包导入使用推荐的 `/client` 规格符（`@deepseek-ai/dsh-client-ui-primitives/client`、
+     `@deepseek-ai/dsh-client-ui-slots/client`）；客户端运行在 React 19 上，React 保持 external。
+     `dsh.client.inject` 只列真实动态包行（locale / ui-renderer / ui-settings /
+     ui-plugin-manager）；`dsh-client-store` 是静态平台模块，不列入。
   - 共享常量（namespace、语言类型）位于 `src/shared.ts`，保证客户端 bundle 不 value-import
     任何宿主侧包（客户端 bundle purity gate）。
 
@@ -145,9 +153,9 @@ dsh-conversation-language/
 ├── lib/                            # 构建产物（tsdown 生成，安装时必须存在）
 ├── cordis.patch.yml                # Cordis bundle patch（entry id = settings namespace）
 ├── build-and-verify.mjs            # 一键构建 + 全量验证流水线
-├── runtime-verify.mjs              # 宿主侧运行时回归（真实 0.2.2 服务）
-├── client-verify-0.1.7.mjs         # 旧表面回归（purity gate / slot 降级）
-├── contract-test.mjs               # 客户端契约模拟验证
+├── runtime-verify.mjs              # 宿主侧运行时回归（真实 0.4.0-rc.1 服务）
+├── client-verify.mjs               # 0.4 client bundle 结构检查（meta 样式 / /client 依赖）
+├── contract-test.mjs               # 客户端契约验证（0.4 slots / configForms / SettingsFormModel）
 ├── engines-check.mjs               # engines.dsh 兼容声明回归
 ├── package.json
 └── README.md
@@ -162,6 +170,7 @@ dsh-conversation-language/
 | 0.1.7-alpha.2+ | ≥ 2.0.0 | settings 框架重构为 plugin entry `Config` schema + `describe()/update()/mutate()`；客户端 `settingsScope` 服务移除，改用 `configForms` |
 | 0.2.0-rc.1 | 3.1.0 – 3.2.5 | 宿主侧改用 `settings` service；客户端注册 `plugins.bundle.config` / `plugins.row.config` 详情页 |
 | 0.2.2-rc.1+ | ≥ 4.0.0 | `system-prompt/assemble` 不再携带 `tools`：语言指令改为独立 prompt section；`engines.dsh` 收窄到 `>=0.2.2-rc.1 <0.3.0-0` |
+| 0.4.0-rc.1+ | ≥ 5.0.0 | Client 模块元信息（CSS 移入 `meta().stylesheets`）、`/client` 规格符、React 19、`SettingsFormActions.resetField`；`engines.dsh` 收窄为 `^0.4.0-rc.1` |
 
 ## 开发
 
@@ -169,15 +178,17 @@ dsh-conversation-language/
 cd dsh-conversation-language
 pnpm install
 pnpm run build   # 构建产物到 lib/；安装前必须执行此步
+pnpm run typecheck   # tsc --noEmit（按 0.4.0-rc.1 类型检查）
+pnpm run verify      # 一键构建 + 全量验证（等价于 node build-and-verify.mjs）
 ```
 
 升级 DSH 大版本后，可对当前 node_modules 中的 `@deepseek-ai/*` 版本做回归：
 
 ```bash
-node runtime-verify.mjs        # 宿主侧：section 注册 / 语言实时切换 / tool 执行
-node client-verify-0.1.7.mjs   # 旧表面回归：CJS 包装 / purity gate / slot 降级
-node contract-test.mjs         # 客户端契约：whileServed 详情页 + 词典 + 写回
-node engines-check.mjs         # engines.dsh 兼容区间回归
+node runtime-verify.mjs        # 宿主侧（真实 0.4 服务）：section / NativeToolRegistry 工具执行 / 语言实时切换
+node client-verify.mjs         # 0.4 client bundle：__ModuleLoader__ 注册 / meta 样式 / /client 依赖
+node contract-test.mjs         # 客户端契约：0.4 whileServed + 词典 + SettingsFormModel 读/写
+node engines-check.mjs         # engines.dsh ^0.4.0-rc.1 与依赖对齐检查
 node build-and-verify.mjs      # 一键流水线：tsdown build + tsc + 上述全部验证
 ```
 
@@ -186,6 +197,9 @@ node build-and-verify.mjs      # 一键流水线：tsdown build + tsc + 上述�
 > 请使用 **pnpm** 安装依赖：`@deepseek-ai/dsh-*` 的预发布版本在 npm 注册表中
 > 处于「已发布但不可被 npm 解析」状态，`npm install` 会以 `ETARGET` 失败；pnpm 可以正常
 > 解析并安装这些版本。
+>
+> DSH 0.4.0-rc.1 要求 Node.js ≥ 24.22.3；本地跑真实 DSH 运行时验证（`runtime-verify.mjs`、
+> `dsh` 启动）请使用满足要求的 Node，或 Electron 内置 Node（`ELECTRON_RUN_AS_NODE=1`）。
 
 ## License
 
